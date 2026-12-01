@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>ARABA 4D+ | WebAR Projesi</title>
+  <link rel="stylesheet" href="./styles.css" />
+
+  <!-- A-Frame & MindAR (CDN) -->
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+</head>
+<body>
+  <!-- Üst Bilgi Çubuğu -->
+  <header class="top-bar">
+    <div class="brand-pill">
+      <span class="brand-badge">4D+</span>
+      <span>ARABA WebAR</span>
+    </div>
+    <div id="status-pill" class="status-pill">
+      <span class="status-dot"></span>
+      <span id="status-text">Hazırlanıyor...</span>
+    </div>
+  </header>
+
+  <!-- Kart Tarama Rehberi (AR Modunda Kart Beklenirken) -->
+  <div id="scan-guide" class="scan-guide hidden">
+    <div class="scan-frame"></div>
+    <div class="scan-text">Kamerayı ARABA kartına doğrultun</div>
+  </div>
+
+  <!-- Başlangıç / Kurulum Yardım Penceresi (targets.mind yoksa görünür) -->
+  <div id="setup-modal" class="overlay-modal hidden">
+    <div class="modal-card">
+      <h2>targets.mind Dosyası Bulunamadı</h2>
+      <p>
+        Gerçek kamera ile kart takibi için <strong>araba-kart.jpg</strong> görselinin
+        <code>targets.mind</code> dosyasına derlenip bu klasöre kaydedilmesi gerekir.
+      </p>
+      <p>
+        Aşağıdaki ilk butonla 10 saniyede <code>targets.mind</code> oluşturabilir
+        veya hemen şimdi <strong>3D Önizleme Modu</strong> ile arabayı test edebilirsiniz.
+      </p>
+      <div class="modal-actions">
+        <a href="./compiler.html" class="btn-primary">1 Adımda targets.mind Oluştur</a>
+        <button id="btn-start-preview" class="btn-secondary">Kamerasız 3D Önizleme Modunu Aç</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bilgi Kartı (Animal 4D+ Tarzı) -->
+  <section id="info-drawer" class="info-drawer hidden">
+    <div class="info-header">
+      <h3>Spor Araba (AR 4D+)</h3>
+      <button id="btn-close-info" class="close-btn" aria-label="Kapat">&times;</button>
+    </div>
+    <p>
+      Aerodinamik gövdesi, düşük ağırlık merkezi ve güçlü motoruyla yüksek hız ve yol tutuşu
+      için tasarlanan spor otomobil. Renk değiştirebilir, korna çalabilir ve tekerlekleri
+      hareket ettirebilirsiniz!
+    </p>
+    <div class="info-specs">
+      <div class="spec-box">
+        <span>Hızlanma</span>
+        <strong>0-100: 3.1s</strong>
+      </div>
+      <div class="spec-box">
+        <span>Maks. Hız</span>
+        <strong>320 km/s</strong>
+      </div>
+      <div class="spec-box">
+        <span>Teknoloji</span>
+        <strong>WebAR</strong>
+      </div>
+    </div>
+  </section>
+
+  <!-- Alt Etkileşim Çubuğu -->
+  <nav class="controls-dock" aria-label="AR Kontrolleri">
+    <button id="btn-color" class="ctrl-btn">🎨 Renk</button>
+    <button id="btn-horn" class="ctrl-btn">📯 Korna</button>
+    <button id="btn-drive" class="ctrl-btn active">🏁 Sürüş</button>
+    <button id="btn-spin" class="ctrl-btn active">🔄 Döndür</button>
+    <button id="btn-info" class="ctrl-btn">ℹ️ Bilgi</button>
+    <a href="./preview.html" class="ctrl-btn" style="text-decoration: none;">🖥️ 3D Önizleme</a>
+  </nav>
+
+  <!-- 3D AR Sahnesi (MindAR + A-Frame) -->
+  <a-scene
+    id="ar-scene"
+    mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiScanning: no; uiLoading: no; filterMinCF: 0.001; filterBeta: 0.01; missTolerance: 5; warmupTolerance: 2;"
+    color-space="sRGB"
+    renderer="colorManagement: true, physicallyCorrectLights: true, antialias: true"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false"
+  >
+    <a-assets>
+      <a-asset-item id="custom-car-glb" src="./car.glb"></a-asset-item>
+    </a-assets>
+
+    <!-- Işıklandırma -->
+    <a-light type="ambient" color="#ffffff" intensity="1.2"></a-light>
+    <a-light type="directional" color="#fff8e7" intensity="1.6" position="2 4 3"></a-light>
+    <a-light type="directional" color="#93c5fd" intensity="0.6" position="-2 2 -2"></a-light>
+
+    <!-- Kamera -->
+    <a-camera id="main-camera" position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <!-- AR Hedef Bağlantısı (Kart Görünce Canlanan Kısım) -->
+    <a-entity id="ar-target" mindar-image-target="targetIndex: 0">
+      <!-- 3D Araba Konteyneri (AR modunda kartın üstüne oturur) -->
+      <a-entity id="car-anchor" position="0 0 0.05" rotation="90 0 0" scale="0.52 0.52 0.52">
+        <a-entity id="car-rig">
+          <!-- Zemin gölge halkası -->
+          <a-circle
+            radius="1.15"
+            rotation="-90 0 0"
+            position="0 0.01 0"
+            color="#000000"
+            opacity="0.32"
+          ></a-circle>
+
+          <!-- Gerçek 3D GLB Araba Modeli -->
+          <a-entity id="car-body-group" position="0 0 0">
+            <a-gltf-model id="glb-car" src="#custom-car-glb"></a-gltf-model>
+          </a-entity>
+
+          <!-- Yüzen AR Başlık Etiketi -->
+          <a-text
+            value="ARABA 4D+"
+            align="center"
+            color="#fde047"
+            position="0 1.05 0"
+            scale="0.7 0.7 0.7"
+          ></a-text>
+        </a-entity>
+      </a-entity>
+    </a-entity>
+
+    <!-- 3D Önizleme Modu İçin Zemin (Sadece önizleme modunda açılır) -->
+    <a-sky id="preview-sky" color="#0f172a" visible="false"></a-sky>
+    <a-plane
+      id="preview-floor"
+      position="0 -0.55 -2.2"
+      rotation="-90 0 0"
+      width="8"
+      height="8"
+      color="#1e293b"
+      visible="false"
+    ></a-plane>
+  </a-scene>
+
+  <script src="./app.js"></script>
+</body>
+</html>

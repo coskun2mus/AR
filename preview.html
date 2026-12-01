@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>ARABA 4D+ | 3D Önizleme</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+</head>
+<body style="background: #0f172a !important;">
+  <header class="top-bar">
+    <div class="brand-pill">
+      <span class="brand-badge">4D+</span>
+      <span>ARABA 3D Önizleme</span>
+    </div>
+    <div class="status-pill preview">
+      <span class="status-dot"></span>
+      <span>Fare / Parmak ile Döndürün</span>
+    </div>
+  </header>
+
+  <section id="info-drawer" class="info-drawer hidden">
+    <div class="info-header">
+      <h3>Spor Araba (AR 4D+)</h3>
+      <button id="btn-close-info" class="close-btn" aria-label="Kapat">&times;</button>
+    </div>
+    <p>
+      Aerodinamik gövdesi, düşük ağırlık merkezi ve güçlü motoruyla yüksek hız ve yol tutuşu
+      için tasarlanan spor otomobil.
+    </p>
+    <div class="info-specs">
+      <div class="spec-box"><span>Hızlanma</span><strong>0-100: 3.1s</strong></div>
+      <div class="spec-box"><span>Maks. Hız</span><strong>320 km/s</strong></div>
+      <div class="spec-box"><span>Teknoloji</span><strong>WebAR</strong></div>
+    </div>
+  </section>
+
+  <nav class="controls-dock">
+    <button id="btn-color" class="ctrl-btn">🎨 Renk</button>
+    <button id="btn-horn" class="ctrl-btn">📯 Korna</button>
+    <button id="btn-drive" class="ctrl-btn active">🏁 Sürüş</button>
+    <button id="btn-spin" class="ctrl-btn active">🔄 Döndür</button>
+    <button id="btn-info" class="ctrl-btn">ℹ️ Bilgi</button>
+    <a href="./index.html" class="ctrl-btn" style="text-decoration: none;">📷 AR Modu</a>
+  </nav>
+
+  <a-scene
+    color-space="sRGB"
+    renderer="colorManagement: true, physicallyCorrectLights: true, antialias: true"
+    vr-mode-ui="enabled: false"
+  >
+    <a-assets>
+      <a-asset-item id="custom-car-glb" src="./car.glb"></a-asset-item>
+    </a-assets>
+
+    <a-sky color="#0f172a"></a-sky>
+    <a-light type="ambient" color="#ffffff" intensity="1.3"></a-light>
+    <a-light type="directional" color="#fff8e7" intensity="1.8" position="2 4 3"></a-light>
+    <a-light type="directional" color="#93c5fd" intensity="0.7" position="-2 2 -2"></a-light>
+
+    <a-camera position="0 0.85 2.7" look-controls="enabled: false"></a-camera>
+
+    <!-- Zemin ve Kart Önizlemesi -->
+    <a-plane position="0 0 0" rotation="-90 0 0" width="12" height="12" color="#1e293b"></a-plane>
+    <a-plane
+      src="./araba-kart.jpg"
+      position="0 0.005 0"
+      rotation="-90 0 0"
+      width="2.4"
+      height="3.2"
+    ></a-plane>
+
+    <!-- Gerçek 3D GLB Araba -->
+    <a-entity id="car-rig" position="0 0.02 0" scale="0.9 0.9 0.9">
+      <a-circle radius="1.15" rotation="-90 0 0" position="0 0.01 0" color="#000" opacity="0.35"></a-circle>
+      <a-entity id="car-body-group" position="0 0 0">
+        <a-gltf-model id="glb-car" src="#custom-car-glb"></a-gltf-model>
+      </a-entity>
+      <a-text value="ARABA 4D+" align="center" color="#fde047" position="0 1.05 0" scale="0.7 0.7 0.7"></a-text>
+    </a-entity>
+  </a-scene>
+
+  <script>
+    const COLORS = [
+      { name: "Kırmızı", hex: "#dc2626" },
+      { name: "Sarı", hex: "#eab308" },
+      { name: "Mavi", hex: "#2563eb" },
+      { name: "Turuncu", hex: "#f97316" },
+      { name: "Yeşil", hex: "#10b981" },
+      { name: "Beyaz", hex: "#f1f5f9" }
+    ];
+    let idx = 0, isDriving = true, isSpinning = true, rigAngle = 35, audioCtx = null;
+    let glbPaintMaterials = [];
+    const carRig = document.getElementById("car-rig");
+    const carBody = document.getElementById("car-body-group");
+    const glbCarEl = document.getElementById("glb-car");
+    const btnColor = document.getElementById("btn-color");
+    const btnHorn = document.getElementById("btn-horn");
+    const btnDrive = document.getElementById("btn-drive");
+    const btnSpin = document.getElementById("btn-spin");
+    const btnInfo = document.getElementById("btn-info");
+    const infoDrawer = document.getElementById("info-drawer");
+
+    glbCarEl.addEventListener("model-loaded", () => {
+      const mesh = glbCarEl.getObject3D("mesh");
+      if (!mesh) return;
+      const box = new THREE.Box3().setFromObject(mesh);
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      mesh.scale.setScalar(2.0 / maxDim);
+      const scaledBox = new THREE.Box3().setFromObject(mesh);
+      const center = scaledBox.getCenter(new THREE.Vector3());
+      mesh.position.x -= center.x;
+      mesh.position.z -= center.z;
+      mesh.position.y -= scaledBox.min.y;
+
+      glbPaintMaterials = [];
+      mesh.traverse((node) => {
+        if (node.isMesh && node.material && node.material.color) {
+          const c = node.material.color;
+          if (c.r > 0.35 && c.r > c.g * 1.4 && c.r > c.b * 1.4) {
+            glbPaintMaterials.push(node.material);
+          }
+        }
+      });
+    });
+
+    function playHorn() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const gain = audioCtx.createGain();
+      const o1 = audioCtx.createOscillator(), o2 = audioCtx.createOscillator();
+      o1.type = "sawtooth"; o2.type = "triangle";
+      o1.frequency.setValueAtTime(349.23, now); o2.frequency.setValueAtTime(440, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.16, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      o1.connect(gain); o2.connect(gain); gain.connect(audioCtx.destination);
+      o1.start(now); o2.start(now); o1.stop(now + 0.32); o2.stop(now + 0.32);
+    }
+
+    btnColor.onclick = () => {
+      idx = (idx + 1) % COLORS.length;
+      glbPaintMaterials.forEach(mat => { mat.color.set(COLORS[idx].hex); mat.needsUpdate = true; });
+      btnColor.textContent = "🎨 " + COLORS[idx].name;
+    };
+    btnHorn.onclick = () => { playHorn(); btnHorn.classList.add("active"); setTimeout(() => btnHorn.classList.remove("active"), 350); };
+    btnDrive.onclick = () => { isDriving = !isDriving; btnDrive.classList.toggle("active", isDriving); };
+    btnSpin.onclick = () => { isSpinning = !isSpinning; btnSpin.classList.toggle("active", isSpinning); };
+    btnInfo.onclick = () => { infoDrawer.classList.toggle("hidden"); btnInfo.classList.toggle("active", !infoDrawer.classList.contains("hidden")); };
+    document.getElementById("btn-close-info").onclick = () => { infoDrawer.classList.add("hidden"); btnInfo.classList.remove("active"); };
+
+    let dragging = false, lastX = 0;
+    window.addEventListener("pointerdown", e => { if (!e.target.closest("button, a, .info-drawer")) { dragging = true; lastX = e.clientX; } });
+    window.addEventListener("pointermove", e => { if (dragging) { rigAngle = (rigAngle + (e.clientX - lastX) * 0.7) % 360; lastX = e.clientX; carRig.setAttribute("rotation", `0 ${rigAngle} 0`); } });
+    window.addEventListener("pointerup", () => dragging = false);
+
+    let last = performance.now();
+    function tick(now) {
+      const dt = Math.min((now - last) / 1000, 0.1); last = now;
+      if (isSpinning) { rigAngle = (rigAngle + dt * 32) % 360; carRig.setAttribute("rotation", `0 ${rigAngle} 0`); }
+      if (isDriving) {
+        carBody.setAttribute("position", `0 ${(Math.sin(now * 0.03) * 0.012).toFixed(4)} 0`);
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
